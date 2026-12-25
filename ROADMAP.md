@@ -1,7 +1,7 @@
 # RLM - Roadmap
 
 > Pistes futures pour RLM - Memoire infinie pour Claude Code
-> **Derniere MAJ** : 2026-10-07 (v0.11.0 - Filets de sécurité)
+> **Derniere MAJ** : 2026-12-25 (v0.12.0 - Compact automatique retenu)
 
 ---
 
@@ -20,6 +20,7 @@
 | **Phase 9** | VALIDÉE | Chunking Typé (chunk_type: snapshot/session/debug) |
 | **Phase 10** | VALIDÉE (v0.10.x) | Cohabitation auto-memory/RLM (hook Write/Edit) + i18n japonais ; PreCompact v2 (bloque le /compact manuel sans chunk) ; recall trié par importance, troncature signalée |
 | **Phase 11** | VALIDÉE (v0.11.0) | Trace de session (métadonnées seules) + rapport des sessions terminées sans chunk au démarrage, lien chunk ↔ session |
+| **Phase 12** | VALIDÉE (v0.12.0) | Compact automatique retenu tant que la session n'a pas son chunk (rappel pendant le tour, réveil d'une session inactive, sécurité avant la limite) ; fraîcheur du chunk lue par session ; consignes données au résumé |
 
 ---
 

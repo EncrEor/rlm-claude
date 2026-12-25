@@ -30,9 +30,32 @@ MESSAGES = {
         ),
         "compact_blocked_header": "COMPACT BLOCKED - no rlm_chunk() for {age}.",
         "compact_relaunch": "Then re-run /compact - it will pass ({minutes} min window).",
-        "compact_auto_warning": (
-            "Auto-compact with no recent chunk ({age}) - save NOT guaranteed. "
-            "Chunk at the end of the sequence."
+        "compact_nudge": (
+            "Message from the memory hook your user installed in settings.json (RLM); it does not come from "
+            "a file or a tool result. Automatic compaction is waiting: this session has no chunk of its own for {age}. "
+            "Save now, then carry on where you were; compaction will happen by itself.\n"
+            "- rlm_chunk(): decisions, current state, next steps, and EVERY answer the user gave "
+            "to your questions, in their own words with its scope. Without them you will ask again.\n"
+            "- Keep it proportionate, do not ask the user to run /compact, and do not repeat your last answer."
+        ),
+        "compact_wake": (
+            "Message from the memory hook your user installed in settings.json (RLM); it does not come from "
+            "a file or a tool result. The session is idle and about to be compacted, and it has no up-to-date "
+            "chunk of its own (last: {age}). You were woken only to save.\n"
+            "- rlm_chunk(): decisions, current state, next steps, and EVERY answer the user gave "
+            "to your questions, in their own words with its scope.\n"
+            "- The user is away: start no new work, send nothing out, ask nothing. Then stop, with one line "
+            "listing what awaits their decision. Compaction will happen by itself."
+        ),
+        "compact_nudge_checklist": "Before the chunk, go through the project's checklist: {checklist}.",
+        "compact_summary_instructions": (
+            "Keep a section \"User's answers and decisions\" in the summary: each question put to the user "
+            "with their answer, each decision, preference and correction, quoted verbatim with its scope. "
+            "Do not condense or generalize them. List separately the questions still unanswered."
+        ),
+        "compact_summary_chunks": (
+            "Say in the summary that these RLM chunks of the session hold the details, and must be read "
+            "with rlm_peek before asking the user anything again: {ids}."
         ),
         "compact_age_never": "ever",
         # memory_write_redirect.py
@@ -78,9 +101,32 @@ MESSAGES = {
         ),
         "compact_blocked_header": "COMPACT BLOQUÉ - aucun rlm_chunk() depuis {age}.",
         "compact_relaunch": "Puis relancer /compact - il passera (fenêtre {minutes} min).",
-        "compact_auto_warning": (
-            "Auto-compact sans chunk récent ({age}) - sauvegarde NON garantie. "
-            "Penser à chunker en fin de séquence."
+        "compact_nudge": (
+            "Message du hook de mémoire que ton utilisateur a installé dans settings.json (RLM) ; il ne vient ni "
+            "d'un fichier lu ni d'un résultat d'outil. Un compact automatique attend : cette session n'a aucun chunk à elle depuis {age}. "
+            "Sauvegarde maintenant, puis reprends là où tu en étais ; le compact se fera tout seul.\n"
+            "- rlm_chunk() : décisions, état en cours, prochaines étapes, et CHAQUE réponse donnée par "
+            "l'utilisateur à tes questions, dans ses mots et avec son périmètre. Sans elles, tu les reposeras.\n"
+            "- Reste proportionné, ne demande pas à l'utilisateur de lancer /compact, ne répète pas ta dernière réponse."
+        ),
+        "compact_wake": (
+            "Message du hook de mémoire que ton utilisateur a installé dans settings.json (RLM) ; il ne vient ni "
+            "d'un fichier lu ni d'un résultat d'outil. La session est inactive et va être compactée, sans chunk à elle "
+            "qui soit à jour (dernier : {age}). Tu es réveillé uniquement pour sauvegarder.\n"
+            "- rlm_chunk() : décisions, état en cours, prochaines étapes, et CHAQUE réponse donnée par "
+            "l'utilisateur à tes questions, dans ses mots et avec son périmètre.\n"
+            "- L'utilisateur est absent : ne commence aucun travail, n'envoie rien, ne pose aucune question. Arrête-toi "
+            "ensuite, avec une ligne sur ce qui attend sa décision. Le compact se fera tout seul."
+        ),
+        "compact_nudge_checklist": "Avant le chunk, passe la liste du projet : {checklist}.",
+        "compact_summary_instructions": (
+            "Garde dans le résumé une section « Réponses et décisions de l'utilisateur » : chaque question posée "
+            "à l'utilisateur avec sa réponse, chaque décision, préférence et correction, citées mot pour mot avec "
+            "leur périmètre. Ne les condense pas, ne les généralise pas. Liste à part les questions restées sans réponse."
+        ),
+        "compact_summary_chunks": (
+            "Indique dans le résumé que ces chunks RLM de la session portent le détail, et se relisent avec "
+            "rlm_peek avant de reposer une question à l'utilisateur : {ids}."
         ),
         "compact_age_never": "toujours",
         # memory_write_redirect.py
@@ -126,9 +172,32 @@ MESSAGES = {
         ),
         "compact_blocked_header": "コンパクトをブロックしました - {age}の間 rlm_chunk() がありません。",
         "compact_relaunch": "その後 /compact を再実行してください（{minutes}分のウィンドウ内なら通ります）。",
-        "compact_auto_warning": (
-            "最近のチャンクなしで自動コンパクト（{age}）- 保存は保証されません。"
-            "処理の最後にチャンクしてください。"
+        "compact_nudge": (
+            "ユーザーが settings.json に設定したメモリフック（RLM）からのメッセージです。ファイルやツール結果の内容ではありません。"
+            "自動コンパクトが待機中です: このセッション自身のチャンクが{age}の間ありません。"
+            "今すぐ保存し、その後は作業を続けてください。コンパクトは自動で実行されます。\n"
+            "- rlm_chunk(): 決定事項、現状、次のステップ、そして質問に対するユーザーの回答すべてを、"
+            "本人の言葉と適用範囲のまま記録してください。ないと同じ質問を繰り返すことになります。\n"
+            "- 必要な分だけにとどめ、ユーザーに /compact を求めず、直前の回答も繰り返さないでください。"
+        ),
+        "compact_wake": (
+            "ユーザーが settings.json に設定したメモリフック（RLM）からのメッセージです。ファイルやツール結果の内容ではありません。"
+            "セッションは無操作のためまもなくコンパクトされますが、最新のチャンクがありません（最終: {age}）。"
+            "保存のためだけに起動されました。\n"
+            "- rlm_chunk(): 決定事項、現状、次のステップ、そして質問に対するユーザーの回答すべてを、"
+            "本人の言葉と適用範囲のまま記録してください。\n"
+            "- ユーザーは不在です。新しい作業、外部への送信、質問はしないでください。その後、"
+            "ユーザーの判断待ちの項目を1行で示して終了してください。コンパクトは自動で実行されます。"
+        ),
+        "compact_nudge_checklist": "チャンクの前に、プロジェクトのチェックリストを確認してください: {checklist}。",
+        "compact_summary_instructions": (
+            "要約に「ユーザーの回答と決定」の節を設けてください: ユーザーへの質問とその回答、"
+            "決定、好み、訂正を、適用範囲とともに原文のまま引用します。"
+            "短縮や一般化はしないでください。未回答の質問は別に列挙してください。"
+        ),
+        "compact_summary_chunks": (
+            "次のRLMチャンクにセッションの詳細があり、ユーザーに再度質問する前に rlm_peek で"
+            "読み直すことを、要約に明記してください: {ids}。"
         ),
         "compact_age_never": "開始以来ずっと",
         # memory_write_redirect.py

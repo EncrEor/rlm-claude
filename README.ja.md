@@ -120,7 +120,7 @@ git pull
 
 チャンクは意図的な操作です。RLMが自分でチャンクを書くことはありません。その代わり、保存されていないセッションが見過ごされないようにします：
 
-- **`/compact` の前**: 直近15分間にチャンクがない場合、手動の `/compact` はブロックされます。チャンクしてから再実行すれば通ります。自動コンパクトはブロックされず（満杯のセッションを行き詰まらせるため）、警告のみです。
+- **`/compact` の前**: 直近15分間にチャンクがない場合、手動の `/compact` はブロックされます。チャンクしてから再実行すれば通ります。自動コンパクトも同じように保留されます。フックが Claude にチャンクを求め、次の試行で通ります。安全弁により、チャンクの有無にかかわらず、モデルの上限よりかなり手前で通過します。
 - **セッションの後**: フックが各セッションの操作内容（ファイルパスと許可リストのプログラム名のみ、コマンドラインは記録しない）をトレースします。次の起動時に、変更を加えたのにチャンクなしで終了したセッションがトランスクリプト付きで一覧表示され、まだ復元できます。クラッシュや閉じたターミナルも対象です。検出するのは正常終了ではなく、チャンクの欠如だからです。
 
 ### 2つのメモリシステム
@@ -165,8 +165,9 @@ git pull
 - **すべての取得がアクセスとしてカウントされます**（peek、grep、search のいずれも）。そのため検索で繰り返し浮上するチャンクは、未使用としてアーカイブされずに免除に達します
 
 ### セーフティネット & メモリルーティング（フック）
-- **PreCompactフック**: 15分間チャンクがない手動 `/compact` をブロックし、自動コンパクトは警告のみ（ブロックしない）。自分でチャンクを作成することはありません
-- **PostToolUseフック (rlm_chunk)**: 最後のチャンク時刻を記録し（PreCompactフックが参照）、チャンクをセッションに紐付けます（インデックスに `session_id` と `transcript_path`）
+- **PreCompactフック**: **そのセッション**に15分間チャンクがない場合、手動・自動のコンパクトを保留し、通過時にはユーザーの回答と決定を原文のまま残すよう要約に指示します。自分でチャンクを作成することはありません
+- **PostToolBatch / UserPromptSubmit / Stopフック**: 自動コンパクトの保留中に、保存するよう Claude に求めます。それ以外の時は何もしません。無操作のセッションでは、バックグラウンドの PreCompact フックが Claude を起動して保存させます
+- **PostToolUseフック (rlm_chunk)**: チャンクをセッションに紐付けます。時刻はセッショントレースに記録され、PreCompactフックが参照します（インデックスに `session_id` と `transcript_path`）
 - **PostToolUseフック (Edit/Write/Bash)** — *セッショントレース*: セッションが編集したパスと、実行した許可リストのプログラム名を `~/.claude/rlm/sessions/<session_id>.jsonl` に追記します。コマンドラインは記録しません（パスワードを含む可能性があるため）
 - **SessionStartフック** — *未保存セッション*: 変更を加えたのにチャンクも確認もなく終了した過去のセッションを、トランスクリプトのパス付きで一覧表示します。確認済みにする: `python3 ~/.claude/rlm/hooks/session_orphans.py --ack <session_id> "理由"`
 - **PostToolUseフック (Write/Edit)**: Claude Codeのauto-memoryへの書き込みを検出し、決定事項、インサイト、セッションログはRLMへリダイレクト
@@ -350,9 +351,12 @@ rlm-claude/
 │
 ├── hooks/                     # Claude Codeフック
 │   ├── i18n.py                # フックメッセージの翻訳（EN/FR/JA）
-│   ├── pre_compact_chunk.py   # /compact前のガード（PreCompactフック）
+│   ├── pre_compact_chunk.py   # すべてのコンパクト前のガード（PreCompactフック）
+│   ├── compact_guard.py       # セッションは保存済みか、コンパクトは保留中か
+│   ├── compact_nudge.py       # 保留中にClaudeへ保存を求める
+│   ├── compact_wake.py        # 無操作のセッションを起動して保存させる（PreCompactフック）
 │   ├── memory_write_redirect.py # auto-memoryをRLMへリダイレクト（PostToolUseフック）
-│   ├── reset_chunk_counter.py # 最後のチャンク時刻 + チャンク↔セッション紐付け（PostToolUseフック）
+│   ├── reset_chunk_counter.py # チャンク↔セッション紐付けと時刻（PostToolUseフック）
 │   ├── session_trace.py       # セッションの操作内容、メタデータのみ（PostToolUseフック）
 │   ├── session_orphans.py     # 起動時の未保存セッション、--ack（SessionStartフック）
 │   └── session_common.py      # 共通のパス、設定、ロック付きインデックス更新
@@ -392,7 +396,10 @@ rlm-claude/
       },
       {
         "matcher": "auto",
-        "hooks": [{ "type": "command", "command": "python3 ~/.claude/rlm/hooks/pre_compact_chunk.py" }]
+        "hooks": [
+          { "type": "command", "command": "python3 ~/.claude/rlm/hooks/pre_compact_chunk.py" },
+          { "type": "command", "command": "python3 ~/.claude/rlm/hooks/compact_wake.py", "asyncRewake": true, "timeout": 30 }
+        ]
       }
     ],
     "PostToolUse": [
@@ -413,6 +420,15 @@ rlm-claude/
         "hooks": [{ "type": "command", "command": "python3 ~/.claude/rlm/hooks/session_trace.py" }]
       }
     ],
+    "PostToolBatch": [{
+      "hooks": [{ "type": "command", "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py" }]
+    }],
+    "UserPromptSubmit": [{
+      "hooks": [{ "type": "command", "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py" }]
+    }],
+    "Stop": [{
+      "hooks": [{ "type": "command", "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py" }]
+    }],
     "SessionStart": [{
       "matcher": "",
       "hooks": [{ "type": "command", "command": "python3 ~/.claude/rlm/hooks/session_orphans.py" }]
@@ -433,7 +449,9 @@ rlm-claude/
   "min_edits": 5,
   "idle_hours": 2,
   "retention_days": 30,
-  "max_listed": 5
+  "max_listed": 5,
+  "block_auto_compact": true,
+  "compact_checklist": ""
 }
 ```
 
@@ -441,6 +459,8 @@ rlm-claude/
 - `min_edits`: Edit/Write がこの数を超えるセッションが対象です。
 - `idle_hours`: 無操作がこれより短いセッションは実行中とみなします（並行セッションは通知されません）。
 - `retention_days`: これより古いトレースは削除されます。Claude Code の `cleanupPeriodDays`（デフォルト30）に合わせてください。それを過ぎるとトランスクリプトは消え、セッションは復元できません。
+- `block_auto_compact`: `false` にすると手動の `/compact` だけを保護します。
+- `compact_checklist`: チャンクの前に Claude が確認する項目（スキル名など）。
 
 ### 言語
 
@@ -615,6 +635,7 @@ ls ~/.claude/rlm/hooks/                                  # インストール済
 - [x] **フェーズ9**: 型付きチャンキング — `chunk_type` パラメータ（snapshot/session/debug/insightリダイレクト）
 - [x] **フェーズ10**: auto-memory/RLM共存 — Write/Editフックがauto-memoryをRLMへリダイレクト + 日本語i18n
 - [x] **フェーズ11**: セーフティネット — PreCompactガード v2、重要度順のrecallと切り捨て通知、セッショントレース + 未保存セッションの通知
+- [x] **フェーズ12**: セッションが保存されるまで自動コンパクトを保留 — ターン中のリマインダー、無操作時の起動、モデルの上限前の安全弁
 
 ---
 

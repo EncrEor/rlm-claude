@@ -5,7 +5,16 @@ All notable changes to RLM are documented here.
 Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.12.0] - 2026-12-25
+
+### Changed — Automatic compactions are held back until the session is saved
+- Only the manual `/compact` was guarded. Claude Code now compacts 1M models near 400K tokens by default, and after an hour idle: in one real project that made 155 automatic compactions in a month against 7 manual ones, a third of them with nothing chunked since the previous one. The warning printed for them was never shown: Claude Code discards a PreCompact `systemMessage`.
+- `pre_compact_chunk.py` now blocks an automatic compaction too. Claude Code skips it and retries at the next request. **`compact_nudge.py`** (PostToolBatch, UserPromptSubmit, Stop) meanwhile asks Claude to save. A safety valve lets the compaction through, chunk or not, after at most 80K tokens of growth or half of what is left before the model's limit. Subagents are never blocked. An idle session has no turn in which to save: **`compact_wake.py`** (PreCompact, `asyncRewake`) wakes Claude for that alone, twice at most. `block_auto_compact: false` restores the old behaviour; `compact_checklist` names what to go through first.
+- When a compaction goes ahead, the hook's stdout gives the summary its instructions: the user's answers and decisions verbatim, and the ids of the session's chunks.
+
+### Fixed
+- Chunk freshness is read per session, from its trace, and measured up to the session's last reply: saving just before leaving still counts an hour later. `chunk_state.json` held one timestamp for everybody: a chunk written in one session unlocked the `/compact` of all the others. The file is gone, and `install.sh` no longer creates it.
+- `install.sh`: the block that merges the hooks into `settings.json` was garbled in 0.11.0 and failed at that step. Its closing message no longer promises an "auto-save before /compact".
 
 ## [0.11.0] - 2026-10-07
 

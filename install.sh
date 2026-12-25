@@ -189,13 +189,6 @@ if [ ! -f "$RLM_DIR/context/index.json" ]; then
 EOF
 fi
 
-# Initialize chunk state
-cat > "$RLM_DIR/chunk_state.json" << 'EOF'
-{
-  "turns": 0,
-  "last_chunk": 0
-}
-EOF
 echo "  OK - Context initialized"
 
 # =============================================================================
@@ -203,13 +196,7 @@ echo "  OK - Context initialized"
 # =============================================================================
 echo "[6/7] Configuring hooks in settings.json..."
 
-python3 << 'PYTHON_SCRIPT'
-import json
-from pathlib import Path
-
-settings_file = Path.home() / ".claude" / "settings.json"
-
-# RLMRLM_HOOKS_TEMPLATE="$SCRIPT_DIR/templates/hooks_settings.json" python3 << 'PYTHON_SCRIPT'
+RLM_HOOKS_TEMPLATE="$SCRIPT_DIR/templates/hooks_settings.json" python3 << 'PYTHON_SCRIPT'
 import json
 import os
 from pathlib import Path
@@ -219,9 +206,9 @@ settings_file = Path.home() / ".claude" / "settings.json"
 # Single source of truth: templates/hooks_settings.json
 rlm_hooks = json.loads(Path(os.environ["RLM_HOOKS_TEMPLATE"]).read_text())["hooks"]
 
-load(f)
-    except:
-        settings = {}
+# Load existing settings. An unreadable file is left alone, never overwritten.
+if settings_file.exists():
+    settings = json.loads(settings_file.read_text())
 else:
     settings = {}
 
@@ -353,7 +340,7 @@ echo "=============================================="
 echo ""
 echo "RLM is now installed with:"
 echo "  - 14 MCP tools available"
-echo "  - Auto-save before /compact (PreCompact hook)"
+echo "  - Compactions held back until the session is saved (hooks)"
 echo "  - Skills /rlm-analyze and /rlm-parallel installed"
 echo ""
 echo "NEXT STEP:"

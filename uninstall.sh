@@ -362,12 +362,17 @@ else
         fi
     fi
 
-    # Remove chunk_state.json (runtime state, not user data)
+    # Remove chunk_state.json (runtime state of versions before 0.12)
     if [ -f "$RLM_DIR/chunk_state.json" ]; then
         run_or_dry rm -f "$RLM_DIR/chunk_state.json"
         if [ "$DRY_RUN" != true ]; then
             success "Removed chunk_state.json"
         fi
+    fi
+
+    # Remove held-back compactions (runtime state)
+    if [ -d "$RLM_DIR/compact_pending" ]; then
+        run_or_dry rm -rf "$RLM_DIR/compact_pending"
     fi
 
     # Remove session traces (runtime metadata of the session_trace hook, not user data)

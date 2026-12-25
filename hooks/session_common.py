@@ -11,6 +11,7 @@ A session trace is a JSONL file per Claude Code session,
     {"type": "edit",  "t": ..., "tool": "Edit", "path": "/abs/file.py"}
     {"type": "bash",  "t": ..., "notable": ["deploy.sh"]}   # never the command line
     {"type": "chunk", "t": ..., "chunk_id": "2026-10-07_MyProject_002"}
+    {"type": "compact", "t": ..., "trigger": "auto", "outcome": "held|saved|unsaved"}
     {"type": "ack",   "t": ..., "reason": "test session, nothing to keep"}
 
 Hooks import nothing from the MCP server (loading it costs seconds) and never
@@ -36,6 +37,8 @@ DEFAULT_CONFIG = {
     "retention_days": 30,    # traces older than this are deleted (Claude Code's
                              # default transcript retention: past it, nothing is recoverable)
     "max_listed": 5,         # orphan sessions detailed at startup
+    "block_auto_compact": True,   # hold back an automatic compaction until a chunk exists
+    "compact_checklist": "",      # what Claude goes through before it, e.g. a skill name
 }
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}

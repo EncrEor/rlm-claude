@@ -123,7 +123,7 @@ Vos données (`~/.claude/rlm/`) ne sont pas touchées. Seul le chemin du serveur
 
 Chunker est un acte délibéré : RLM n'écrit jamais un chunk de lui-même. En revanche, il veille à ce qu'une session non sauvegardée ne passe pas inaperçue :
 
-- **Avant `/compact`** : un `/compact` manuel est bloqué si rien n'a été chunké dans les 15 dernières minutes. Chunkez, relancez, il passe. L'auto-compact n'est jamais bloqué (cela coincerait une session saturée), seulement signalé.
+- **Avant `/compact`** : un `/compact` manuel est bloqué si rien n'a été chunké dans les 15 dernières minutes. Chunkez, relancez, il passe. Un compact automatique est retenu de la même façon : un hook demande à Claude de chunker, et la tentative suivante passe. Une sécurité le laisse passer bien avant la limite du modèle, avec ou sans chunk.
 - **Après une session** : un hook trace ce que chaque session a touché (chemins de fichiers et noms de programmes autorisés, jamais de ligne de commande). Au démarrage suivant, une session qui a modifié des choses et s'est terminée sans chunk est listée avec son transcript, pour pouvoir encore la rattraper. Les plantages et les terminaux fermés sont couverts aussi : c'est l'absence de chunk qui est détectée, pas une sortie propre.
 
 ### Deux systèmes de mémoire
@@ -168,8 +168,9 @@ Chunker est un acte délibéré : RLM n'écrit jamais un chunk de lui-même. En 
 - **Toute lecture compte comme un accès** (peek, grep et search), donc un chunk que vos recherches font remonter atteint l'immunité au lieu d'être archivé comme inutilisé
 
 ### Filets de sécurité & Routage mémoire (Hooks)
-- **Hook PreCompact** : bloque un `/compact` manuel sans chunk depuis 15 minutes ; signale (sans jamais bloquer) l'auto-compact. Il ne crée jamais de chunk lui-même
-- **Hook PostToolUse (rlm_chunk)** : note l'heure du dernier chunk (lue par le hook PreCompact) et relie le chunk à sa session (`session_id` et `transcript_path` dans l'index)
+- **Hook PreCompact** : retient un compact, manuel ou automatique, quand **cette session** n'a aucun chunk depuis 15 minutes, puis demande au résumé de garder mot pour mot les réponses et décisions de l'utilisateur. Il ne crée jamais de chunk lui-même
+- **Hook PostToolBatch / UserPromptSubmit / Stop** : tant qu'un compact automatique est retenu, demande à Claude de sauvegarder ; ne fait rien le reste du temps. Si la session est inactive, un hook PreCompact en arrière-plan réveille Claude pour qu'il sauvegarde
+- **Hook PostToolUse (rlm_chunk)** : relie le chunk à sa session : heure dans la trace de session (lue par le hook PreCompact), `session_id` et `transcript_path` dans l'index
 - **Hook PostToolUse (Edit/Write/Bash)** — *trace de session* : ajoute dans `~/.claude/rlm/sessions/<session_id>.jsonl` les chemins modifiés et le nom des programmes autorisés qu'une session lance. Jamais la ligne de commande : elle peut contenir un mot de passe
 - **Hook SessionStart** — *sessions non sauvegardées* : liste les sessions passées qui ont modifié des choses et se sont terminées sans chunk ni acquittement, avec le chemin de leur transcript. Acquitter : `python3 ~/.claude/rlm/hooks/session_orphans.py --ack <session_id> "raison"`
 - **Hook PostToolUse (Write/Edit)** : Détecte les écritures dans l'auto-memory de Claude Code et redirige vers RLM pour les décisions, insights et logs de session
@@ -363,9 +364,12 @@ rlm-claude/
 │
 ├── hooks/                     # Hooks Claude Code
 │   ├── i18n.py                # Traductions (EN/FR/JA) pour les messages des hooks
-│   ├── pre_compact_chunk.py   # Garde-fou avant /compact (hook PreCompact)
+│   ├── pre_compact_chunk.py   # Garde-fou avant tout compact (hook PreCompact)
+│   ├── compact_guard.py       # Session sauvegardée ? Compact retenu ?
+│   ├── compact_nudge.py       # Demande à Claude de sauvegarder tant qu'un compact est retenu
+│   ├── compact_wake.py        # Réveille une session inactive pour qu'elle sauvegarde (hook PreCompact)
 │   ├── memory_write_redirect.py # Redirection auto-memory vers RLM (hook PostToolUse)
-│   ├── reset_chunk_counter.py # Heure du dernier chunk + lien chunk ↔ session (hook PostToolUse)
+│   ├── reset_chunk_counter.py # Lien chunk ↔ session, avec son heure (hook PostToolUse)
 │   ├── session_trace.py       # Ce qu'une session touche, métadonnées seules (hook PostToolUse)
 │   ├── session_orphans.py     # Sessions non sauvegardées au démarrage, --ack (hook SessionStart)
 │   └── session_common.py      # Chemins, config et mise à jour verrouillée de l'index
@@ -405,7 +409,10 @@ L'installeur configure automatiquement les hooks dans `~/.claude/settings.json` 
       },
       {
         "matcher": "auto",
-        "hooks": [{ "type": "command", "command": "python3 ~/.claude/rlm/hooks/pre_compact_chunk.py" }]
+        "hooks": [
+          { "type": "command", "command": "python3 ~/.claude/rlm/hooks/pre_compact_chunk.py" },
+          { "type": "command", "command": "python3 ~/.claude/rlm/hooks/compact_wake.py", "asyncRewake": true, "timeout": 30 }
+        ]
       }
     ],
     "PostToolUse": [
@@ -426,6 +433,15 @@ L'installeur configure automatiquement les hooks dans `~/.claude/settings.json` 
         "hooks": [{ "type": "command", "command": "python3 ~/.claude/rlm/hooks/session_trace.py" }]
       }
     ],
+    "PostToolBatch": [{
+      "hooks": [{ "type": "command", "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py" }]
+    }],
+    "UserPromptSubmit": [{
+      "hooks": [{ "type": "command", "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py" }]
+    }],
+    "Stop": [{
+      "hooks": [{ "type": "command", "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py" }]
+    }],
     "SessionStart": [{
       "matcher": "",
       "hooks": [{ "type": "command", "command": "python3 ~/.claude/rlm/hooks/session_orphans.py" }]
@@ -446,7 +462,9 @@ Fichier optionnel `~/.claude/rlm/session_trace.json` (chaque clé est optionnell
   "min_edits": 5,
   "idle_hours": 2,
   "retention_days": 30,
-  "max_listed": 5
+  "max_listed": 5,
+  "block_auto_compact": true,
+  "compact_checklist": ""
 }
 ```
 
@@ -454,6 +472,8 @@ Fichier optionnel `~/.claude/rlm/session_trace.json` (chaque clé est optionnell
 - `min_edits` : une session compte au-delà de ce nombre d'Edit/Write.
 - `idle_hours` : une session inactive depuis moins longtemps est présumée encore en cours (les sessions parallèles ne sont pas signalées).
 - `retention_days` : les traces plus anciennes sont supprimées. À aligner sur `cleanupPeriodDays` de Claude Code (30 par défaut) : au-delà, le transcript a disparu et la session n'est de toute façon plus rattrapable.
+- `block_auto_compact` : `false` ne garde que le contrôle du `/compact` manuel.
+- `compact_checklist` : ce que Claude doit passer en revue avant le chunk, par exemple le nom d'un skill.
 
 ### Langue
 
@@ -628,6 +648,7 @@ ls ~/.claude/rlm/hooks/                                  # Vérifier les hooks i
 - [x] **Phase 9** : Chunking typé — paramètre `chunk_type` (snapshot/session/debug/redirection insight)
 - [x] **Phase 10** : Cohabitation auto-memory/RLM — hook Write/Edit redirige l'auto-memory vers RLM + i18n japonais
 - [x] **Phase 11** : Filets de sécurité — garde-fou PreCompact v2, recall trié par importance avec troncature signalée, trace de session + rapport des sessions non sauvegardées
+- [x] **Phase 12** : Compact automatique retenu tant que la session n'est pas sauvegardée — rappel pendant un tour, réveil si elle est inactive, sécurité avant la limite du modèle
 
 Voir [ROADMAP.md](ROADMAP.md) pour les détails.
 

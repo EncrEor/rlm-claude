@@ -94,7 +94,7 @@ class TestChunkLink:
         (ctx / "index.json").write_text(json.dumps({"version": "2.1.0", "chunks": [{"id": chunk_id}]}))
         return ctx / "index.json"
 
-    def test_chunk_marks_trace_index_and_state(self, tmp_path):
+    def test_chunk_marks_trace_and_index(self, tmp_path):
         index = self.make_index(tmp_path, "2026-10-07_P_002")
         payload = {**base_payload(tool="mcp__rlm-server__rlm_chunk"),
                    "tool_response": "✓ Chunk 2026-10-07_P_002 created (120 tokens estimated)\n  Type: session"}
@@ -102,8 +102,7 @@ class TestChunkLink:
         assert events(tmp_path, "s1")[-1]["chunk_id"] == "2026-10-07_P_002"
         entry = json.loads(index.read_text())["chunks"][0]
         assert entry["session_id"] == "s1" and entry["transcript_path"] == "/tmp/t.jsonl"
-        state = json.loads((tmp_path / ".claude" / "rlm" / "chunk_state.json").read_text())
-        assert time.time() - state["last_chunk"] < 60
+        assert time.time() - events(tmp_path, "s1")[-1]["t"] < 60
 
     def test_duplicate_keeps_first_session(self, tmp_path):
         index = self.make_index(tmp_path, "2026-10-01_P_001_r&d")
@@ -115,10 +114,9 @@ class TestChunkLink:
         assert json.loads(index.read_text())["chunks"][0]["session_id"] == "first"
         assert events(tmp_path, "second")[-1]["chunk_id"] == "2026-10-01_P_001_r&d"
 
-    def test_state_still_written_on_garbage(self, tmp_path):
+    def test_garbage_input_is_harmless(self, tmp_path):
         result = run_hook("reset_chunk_counter.py", None, tmp_path, stdin_raw="")
         assert result.returncode == 0
-        assert (tmp_path / ".claude" / "rlm" / "chunk_state.json").exists()
 
 
 class TestOrphans:

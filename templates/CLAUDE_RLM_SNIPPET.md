@@ -1,4 +1,4 @@
-## RLM - PERSISTENT MEMORY (v0.11.0)
+## RLM - PERSISTENT MEMORY (v0.12.0)
 
 ### Philosophy
 
@@ -54,7 +54,7 @@ rlm_status()
 
 ### Safety nets (hooks)
 
-- **Manual `/compact` is blocked** when nothing was chunked in the last 15 minutes: chunk, then re-run it. Auto-compact is never blocked, only warned — so chunk at milestones, not at the end.
+- **Manual `/compact` is blocked** when nothing was chunked in the last 15 minutes: chunk, then re-run it. An automatic compaction is held back the same way: a `[RLM]` message from the user's own hook asks you to save. Chunk (with every answer the user gave you, in their words), then carry on. Still chunk at milestones, not at the end.
 - **Unsaved sessions are reported at startup**: a past session that changed files (or ran a notable program) and ended without a chunk is listed with its transcript path. Tell the user, then either recover it (have a subagent read the transcript and `rlm_chunk()` the summary) or, if it holds nothing worth keeping, acknowledge it:
   `python3 ~/.claude/rlm/hooks/session_orphans.py --ack <session_id> "reason"`. Ask the user before either.
 

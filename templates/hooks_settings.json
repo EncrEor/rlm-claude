@@ -16,6 +16,12 @@
           {
             "type": "command",
             "command": "python3 ~/.claude/rlm/hooks/pre_compact_chunk.py"
+          },
+          {
+            "type": "command",
+            "command": "python3 ~/.claude/rlm/hooks/compact_wake.py",
+            "asyncRewake": true,
+            "timeout": 30
           }
         ]
       }
@@ -65,6 +71,36 @@
           {
             "type": "command",
             "command": "python3 ~/.claude/rlm/hooks/session_orphans.py"
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ ! -d ~/.claude/rlm/compact_pending ] || python3 ~/.claude/rlm/hooks/compact_nudge.py"
           }
         ]
       }
